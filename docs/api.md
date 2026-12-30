@@ -1,5 +1,22 @@
 # API and assumptions
 
+## Visium input
+
+`read_visium(path, var_names="gene_ids", tissue_only=True)` reads standard spot-based Space Ranger output. Use the sample folder or `outs/`, with a filtered matrix and a position table. It accepts HDF5 (preferred if both formats exist) and Matrix Market with two- or three-column features. Only Gene Expression features are retained when types are supplied. The result contains sparse raw counts, `var["gene_id"]`, `var["gene_symbol"]`, grid columns in `obs` and full-resolution (column, row) pixels in `obsm["spatial"]`. Matrix barcode order is preserved. Duplicate barcodes or missing positions cause an error. By default, spots outside tissue are dropped. No images or scale factors are read. FASTQ, Visium HD parquet bins and segmentation files require separate preprocessing.
+
+Use stable gene IDs from the same genome build on both sides. For unambiguous symbols, pass `var_names="gene_symbols"`. `read_section(path)` also accepts prepared `.h5ad` files containing raw counts, unique feature names and spatial coordinates. The reader leaves such files unchanged.
+
+`add_annotations(ref, table)` accepts a CSV, TSV or DataFrame. Supply a unique `barcode` column and one or more new measurement columns. Keep the complete barcode (for example `AAACAAGTATCTCCCA-1`). Unlabeled spots are allowed. Unknown or repeated keys and column collisions raise errors. Check any library-specific barcode suffix using a verified sample crosswalk. Use the reference table only for transfer. Training does not require annotations.
+
+For a pair of different panels on regular spot grids, run
+
+```bash
+python tutorials/map_sections.py section_A section_B outputs/my_pair
+python tutorials/map_sections.py section_A section_B outputs/my_labels --annotations reference.csv --label layer
+```
+
+If both sections have full transcriptomes, opt into a controlled masking experiment by adding `--draw`. `make_panels(ref, query, size=500, shared=50, seed=101, pool_size=4000, holdout=200, filter_spots=True)` returns two new objects and a list of withheld features. The fixed 20-gene spot screen uses the candidate pool before panel masking. The ranking excludes names with the MT- prefix, so stable Ensembl IDs and gene symbols need not yield the same draw. Check [study settings](data.md) for details. No panel is inferred from a zero count.
+
 ## Inputs
 
 Pass two AnnData objects in reference, query order. Use matching gene identifiers including case. Do not zero-pad unmeasured genes. Supply at least 20 spots on each side and at least 10 nonzero shared expression profiles on each. Avoid duplicate coordinates within a field. Remove all-zero cells. Sparse count matrices are supported; graph construction and training still allocate dense matrices.
