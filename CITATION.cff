@@ -4,7 +4,7 @@ type: software
 title: "SpaMEND: Cross-section mapping of spatial transcriptomics data across heterogeneous gene panels"
 authors:
   - name: "SpaMEND contributors"
-version: "0.2.0"
+version: "0.3.0"
 repository-code: "https://github.com/xiaoxiaoxier1026/SpaMEND"
 license: MIT
 keywords:
