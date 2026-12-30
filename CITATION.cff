@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Please cite the version of the SpaMEND software used in your analysis."
+type: software
+title: "SpaMEND: Cross-section mapping of spatial transcriptomics data across heterogeneous gene panels"
+authors:
+  - name: "SpaMEND contributors"
+version: "0.2.0"
+repository-code: "https://github.com/xiaoxiaoxier1026/SpaMEND"
+license: MIT
+keywords:
+  - spatial transcriptomics
+  - cross-section mapping
+  - gene panels
+  - label transfer
