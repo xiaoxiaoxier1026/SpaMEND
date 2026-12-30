@@ -91,7 +91,7 @@ def integrate(reference, query, *, field_key=None, pca=False, steps=1000,
         elif overwrite and key+"_joint" in x.obsm:
             del x.obsm[key+"_joint"]
         x.uns[key] = dict(info,seed=seed,steps=steps,field_key=field_key or "",
-                          joint_pca=pca,version="0.2.0")
+                          joint_pca=pca,version="0.3.0")
     return pd.DataFrame(dict(reference=reference.obs_names[r["left"]],
                              query=query.obs_names[r["right"]],weight=r["weight"]))
 
