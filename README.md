@@ -1,89 +1,85 @@
 # SpaMEND
 
-**Cross-section mapping of spatial transcriptomics data across heterogeneous gene panels**
+**Map tissue states between spatial transcriptomics sections with different gene panels.**
 
-[Installation](#installation) · [Visium quick start](#visium-quick-start) · [Your data](#your-data) · [Tutorials](#tutorials) · [API](docs/api.md) · [中文指南](使用与验证.md)
+SpaMEND learns from both sections together. Use labels from one section to annotate the other, or predict the spatial pattern of a gene omitted from both panels.
 
-[![SpaMEND workflow. Joint encoding, within-section neighborhoods, spatially weighted alignment and transfer to a target section.](docs/figure1.png)](docs/figure1.png)
+## Start with a notebook
 
-**Figure 1 | SpaMEND workflow.** **a** Shared and full-panel encoders learn a joint representation. Genes specific to each panel define local expression neighborhoods. Spatial context weights the matches between sections. **b** Nearest reference neighbors vote on a label or provide a mean value. **c** Example outputs include cortical layers, cell types, relative depth, tumor scores and held-out gene expression. The graph encoder and base objective extend [INSPIRE](https://github.com/jiazhao97/INSPIRE).
+**New to spatial transcriptomics?** [Read the first example](tutorials/01_mapping.ipynb) to see the code, maps and interpretation together. To run it in a browser, choose **Open in Colab** and select **Runtime → Run all**. Use **Shift + Enter** to run one cell at a time. The examples fetch their own data or generate it locally.
 
-## Installation
+| Notebook | What you will see | Run online |
+| --- | --- | --- |
+| **01** · [Transfer cortical layers](tutorials/01_mapping.ipynb) | Public human cortex sections 151507 and 151508. Compare predicted layers with annotations, inspect neighbor votes and read a confusion matrix. | [Open in Colab](https://colab.research.google.com/github/xiaoxiaoxier1026/SpaMEND/blob/main/tutorials/01_mapping.ipynb) |
+| **02** · [Predict a held-out gene](tutorials/02_expression.ipynb) | Public oral tumor sections 7 and 8. Hide *SPRR1B*, predict its expression and compare measured and predicted values at the same spots. | [Open in Colab](https://colab.research.google.com/github/xiaoxiaoxier1026/SpaMEND/blob/main/tutorials/02_expression.ipynb) |
+| **03** · [Map cells across imaging fields](tutorials/03_fields.ipynb) | Two small simulated fields. Compare label transfer with and without shared-gene PCA. Start here for the shortest run. | [Open in Colab](https://colab.research.google.com/github/xiaoxiaoxier1026/SpaMEND/blob/main/tutorials/03_fields.ipynb) |
 
-Use Python 3.10 and install [PyTorch 2.6.0](https://pytorch.org/get-started/previous-versions/) for your hardware. Run the examples from the project root.
+### What does one cell produce?
 
-```bash
-git clone https://github.com/xiaoxiaoxier1026/SpaMEND.git
-cd SpaMEND
-python -m pip install -c constraints.txt . matplotlib
-python -c "import spamend; spamend.prepare_backend()"
-```
-
-The last command downloads and verifies two pinned upstream files once. See [terms](NOTICE.md) and [offline setup](docs/api.md). For a small synthetic installation check run `python demo.py`.
-
-## Visium quick start
-
-Start with the filtered counts and spot positions from **Space Ranger**. No prebuilt `.h5ad`, histology image or annotations are needed for this example. The first command retrieves two public oral squamous cell carcinoma (OSCC) sections from [GSE208253](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE208253) and verifies their checksums.
-
-```bash
-python tutorials/download_oscc.py data/oscc
-python tutorials/map_sections.py data/oscc/sample_7 data/oscc/sample_8 outputs/oscc --draw
-```
-
-Open `outputs/oscc/expression.png` to see the predicted spatial pattern of the first held-out gene. The output folder also contains the two embeddings in `reference.h5ad` and `mapped.h5ad`, anchor weights in `anchors.csv`, the exact gene lists in `panels.json` and predictions for 200 withheld genes in `held_out.csv`. Use a fresh output folder for each run.
-
-Both sections originally cover the same transcriptome. **`--draw` explicitly simulates two 500-gene panels with 50 shared genes.** Leave it off when your assays already have different panels. The public example uses all tissue spots passing the expression screen. The study's pathology-stratified subset is described [separately](docs/data.md).
-
-## Your data
-
-Pass a sample directory or its `outs/` folder. The reader accepts `filtered_feature_bc_matrix.h5` or the `filtered_feature_bc_matrix/` directory containing `matrix.mtx`, `features.tsv` and `barcodes.tsv` (plain or gzipped). Provide `spatial/tissue_positions.csv` or `spatial/tissue_positions_list.csv`. A flat folder with counts and positions side by side also works.
+The first notebook loads two Space Ranger directories and plots the number of detected molecules per spot. Both sections use the same color scale.
 
 ```python
 import spamend as sm
+from spamend import datasets, tutorial as view
 
-ref = sm.read_visium("section_A/outs")
-query = sm.read_visium("section_B/outs")
-print(sm.inspect_pair(ref, query))
-
-# Only for a controlled panel experiment on two whole-transcriptome sections:
-# ref, query, held = sm.make_panels(ref, query, size=500, shared=50, seed=101)
-
-anchors = sm.integrate(ref, query)
-anchors.to_csv("anchors.csv", index=False)
-query.write_h5ad("mapped.h5ad")
+folder = datasets.dlpfc()
+reference = sm.read_visium(folder / "151507" / "outs")
+target = sm.read_visium(folder / "151508" / "outs")
+view.counts([reference, target], ["151507  ·  Reference", "151508  ·  Query"])
 ```
 
-Use at least one shared gene and 17 private genes per section for integration. To read an existing count object use `sm.read_section("section.h5ad")`. The fit uses both sections without labels. No pretrained model is required.
+[![Total counts per spot in the two cortex sections, shown on the same scale](tutorials/cortex_counts.png)](tutorials/01_mapping.ipynb)
 
-### Optional label transfer
+[Continue with panel selection and label transfer →](tutorials/01_mapping.ipynb)
 
-Space Ranger provides positions and counts. Supply biological labels separately, using a reference CSV or TSV with columns such as `barcode,layer`. Keep the full barcode including the suffix. Rows can be in any order. After fitting, run
+## How SpaMEND works
+
+[![SpaMEND workflow from panel-specific counts to shared representations, label transfer and gene prediction](docs/figure1.png)](docs/figure1.png)
+
+**Figure 1.** SpaMEND combines shared genes with the full panel of each section. Panel-specific genes define local expression neighborhoods. Spatial context weights cross-section matches during training. After fitting, reference neighbors vote for a label or supply an average expression value.
+
+## Local setup
+
+You can read all outputs on GitHub without installing anything. To run in JupyterLab, [download and extract the repository](https://github.com/xiaoxiaoxier1026/SpaMEND/archive/refs/heads/main.zip). Open a terminal in the folder containing `pyproject.toml`. In a fresh Python 3.10 environment, install [PyTorch 2.6.0](https://pytorch.org/get-started/previous-versions/) for your hardware and run
+
+```bash
+python -m pip install -c constraints.txt ".[tutorial]"
+jupyter lab
+```
+
+Open `tutorials/01_mapping.ipynb` and select **Kernel → Restart Kernel and Run All Cells**. The first run needs internet access for public counts and the two pinned [INSPIRE](NOTICE.md) files. A CPU is sufficient for these examples. The training cells use fewer steps than the study. Results can vary by device and software version.
+
+## Use your own data
+
+For standard Visium, start with your sequencing provider's Space Ranger output. No prebuilt AnnData file, image or tissue annotation is needed to fit a pair.
+
+| What you have | Where it belongs |
+| --- | --- |
+| Filtered counts | `outs/filtered_feature_bc_matrix.h5` or `outs/filtered_feature_bc_matrix/` with matrix, features and barcodes |
+| Spot positions | `outs/spatial/tissue_positions.csv` or `outs/spatial/tissue_positions_list.csv` |
+| Reference labels, optional | CSV or TSV with a `barcode` column and a label such as `layer`. Preserve barcode suffixes. |
+
+In notebook 01, replace the loading cell with your own paths. For two **different** panels, skip the simulated panel draw and keep the measured genes.
 
 ```python
-sm.add_annotations(ref, "reference_layers.csv")
-sm.map_labels(ref, query, "layer")
-query.obs[["spamend_label", "spamend_label_vote"]].to_csv("labels.csv")
-query.write_h5ad("mapped_with_labels.h5ad")
+ref = sm.read_visium("section_A/outs")
+query = sm.read_visium("section_B/outs")
+sm.inspect_pair(ref, query)
 ```
 
-For a numeric reference measurement use `sm.map_values(ref, query, ref.obs["depth"])`. A vote fraction measures neighbor agreement. It does not estimate prediction accuracy.
+Check for at least one shared gene and at least 17 genes unique to each panel. If both sections measure the full transcriptome, follow the controlled panel draw in notebook 01. With prepared raw-count AnnData files, use `sm.read_section("section_A.h5ad")`. See [input requirements](docs/api.md#visium-input) for details.
 
-## Tutorials
+## Troubleshooting
 
-| Task | Input and example |
+| Problem | What to check |
 | --- | --- |
-| Transfer cortical layers | [DLPFC 151507 → 151508](docs/data.md#cortical-layer-transfer), including a public reference annotation table |
-| Predict held-out expression | [OSCC samples 7 → 8](#visium-quick-start), with optional pathology labels |
-| Transfer cell types between technologies | [CosMx and Xenium](docs/data.md#imaging-example), native panels and direct versus PCA-assisted readout |
-| Analyze your own sections | [Visium, annotations and existing AnnData](docs/api.md#visium-input) |
-| Run without study data | [Synthetic notebook](tutorials/01_mapping.ipynb) with `python -m pip install -c constraints.txt ".[tutorial]"` |
+| Cannot import `datasets` or `tutorial` | Install the current source in the environment used by the notebook, then restart the kernel. Earlier builds lack these helpers. |
+| A download stopped | Rerun the download cell. Verified inputs are reused. For an offline backend, see [local files](docs/api.md#backend-and-reproducibility). |
+| Missing or mismatched labels | Match complete barcodes in the correct section. Space Ranger supplies positions, not biological labels. |
+| Training runs out of memory | Start with notebook 03. Dense graph memory grows quadratically with the number of spots. Use small sections or selected fields. |
 
-## Study data and tests
+## Reference
 
-Research preview 0.3.0. Dense graph memory grows quadratically. Use small sections or selected fields. This package does not reproduce the full manuscript benchmark or implement whole-slide streaming. Do not interpret anchors as anatomical registration or vote fractions as calibrated uncertainty.
+[API](docs/api.md) · [Data sources and study settings](docs/data.md) · [Validation](docs/validation.md) · [Batch processing](docs/data.md#batch-processing)
 
-See the [data guide](docs/data.md) for the DLPFC, OSCC and ICON2 inputs and settings. Run `python -m pip install -c constraints.txt ".[test]"` and `python -m pytest -q tests`. Unit tests use synthetic data and do not download backend files. See the [validation record](docs/validation.md) for the separate training checks.
-
-## Citation and license
-
-Please cite the software version in [CITATION.cff](CITATION.cff), the upstream method and the data used in your study. The [MIT license](LICENSE) applies to SpaMEND's original contributions. [INSPIRE and data attribution](NOTICE.md) describes the external components.
+Please cite [SpaMEND](CITATION.cff), [INSPIRE](https://doi.org/10.1038/s41588-026-02579-x) and the datasets you use. The graph encoder and base objective extend INSPIRE. The [MIT license](LICENSE) covers the original SpaMEND contributions. See [third-party attribution](NOTICE.md).
