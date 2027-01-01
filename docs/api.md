@@ -8,14 +8,24 @@ Use stable gene IDs from the same genome build on both sides. For unambiguous sy
 
 `add_annotations(ref, table)` accepts a CSV, TSV or DataFrame. Supply a unique `barcode` column and one or more new measurement columns. Keep the complete barcode (for example `AAACAAGTATCTCCCA-1`). Unlabeled spots are allowed. Unknown or repeated keys and column collisions raise errors. Check any library-specific barcode suffix using a verified sample crosswalk. Use the reference table only for transfer. Training does not require annotations.
 
-For a pair of different panels on regular spot grids, run
+For regular spot grids with different panels, start in a notebook with
 
-```bash
-python tutorials/map_sections.py section_A section_B outputs/my_pair
-python tutorials/map_sections.py section_A section_B outputs/my_labels --annotations reference.csv --label layer
+```python
+import spamend as sm
+from spamend import tutorial as view
+
+ref = sm.read_visium("section_A/outs")
+query = sm.read_visium("section_B/outs")
+print(sm.inspect_pair(ref, query))
+anchors = sm.integrate(ref, query, backend=view.backend())
+sm.add_annotations(ref, "reference.csv")
+sm.map_labels(ref, query, "layer")
+print(query.obs[["spamend_label", "spamend_label_vote"]].head())
 ```
 
-If both sections have full transcriptomes, opt into a controlled masking experiment by adding `--draw`. `make_panels(ref, query, size=500, shared=50, seed=101, pool_size=4000, holdout=200, filter_spots=True)` returns two new objects and a list of withheld features. The fixed 20-gene spot screen uses the candidate pool before panel masking. The ranking excludes names with the MT- prefix, so stable Ensembl IDs and gene symbols need not yield the same draw. Check [study settings](data.md) for details. No panel is inferred from a zero count.
+Transfer requires a reference table with a layer column. Skip the last three lines for an unlabeled pair. [Notebook 01](../tutorials/01_mapping.ipynb) shows the complete analysis, including evaluation.
+
+If both sections have full transcriptomes, draw a pair of test panels before calling `integrate`. `make_panels(ref, query, size=500, shared=50, seed=101, pool_size=4000, holdout=200, filter_spots=True)` returns two new objects and a list of withheld features. The fixed 20-gene spot screen uses the candidate pool before panel masking. The ranking excludes names with the MT- prefix, so stable Ensembl IDs and gene symbols need not yield the same draw. Check [study settings](data.md) for details. No panel is inferred from a zero count.
 
 ## Inputs
 
@@ -36,7 +46,7 @@ Pass two AnnData objects in reference, query order. Use matching gene identifier
 
 `map_values(ref, query, values, *, use_rep="X_spamend", k=15)` takes a pandas Series or DataFrame indexed by unique reference observation IDs. It aligns rows by ID, excludes rows missing any requested value and returns a DataFrame in query order. Use separate calls for columns with different eligible populations. Include identifiers as strings when importing CSV files. The function leaves both inputs unchanged. Neighbors receive equal weight during prediction. Training anchors are not reused as prediction weights.
 
-Use `examples/map_pair.py ref.h5ad query.h5ad results --values withheld.csv --field field --pca --steps 300` for prepared multi-field panels. The CSV's first column holds reference IDs. Each remaining column is a gene absent from both panels. Use numeric values in the desired prediction scale. The example writes direct and joint predictions separately. The script also accepts `--label` and `--score` for reference obs columns, `--seed`, and `--k`. Choose an unused output directory.
+[Notebook 02](../tutorials/02_expression.ipynb) compares predicted and measured expression on the same tissue coordinates. [Notebook 03](../tutorials/03_fields.ipynb) shows the alternative PCA readout. See [batch processing](data.md#batch-processing) for repeated analyses.
 
 ## Backend and reproducibility
 
